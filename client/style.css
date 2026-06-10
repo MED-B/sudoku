@@ -53,6 +53,8 @@ body {
 .cell.correct { background: #0a3020; color: #6bffa0; }
 #opp-board .cell { cursor: default; background: #0d1b2a; }
 
+.cell.wrong { background: #3a0f0f; color: #ffb3b3; border-color: #ff4d4d; }
+
 #winner-banner {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
