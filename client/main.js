@@ -292,6 +292,119 @@ function showGame()      { document.getElementById("game").classList.remove("hid
 function setStatus(msg)  { const el = document.getElementById("status"); if (el) el.textContent = msg; }
 function showBanner(msg) {
   const b = document.getElementById("winner-banner");
-  b.textContent = msg;
+  b.innerHTML = `
+    <div class="content">
+      <div class="msg">${msg}</div>
+      <div style="display:flex;gap:12px;align-items:center;">
+        <button id="share-btn" title="Share result">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.03-.47-.09-.7l7.02-4.11c.54.5 1.25.82 2.07.82 1.66 0 3-1.34 3-3S19.66 2 18 2s-3 1.34-3 3c0 .24.04.47.09.7L8.07 9.81C7.53 9.31 6.82 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.82 0 1.53-.31 2.07-.81l7.12 4.17c-.05.2-.09.41-.09.62 0 1.66 1.34 3 3 3s3-1.34 3-3-1.34-2.92-3-2.92z"></path></svg>
+          Share
+        </button>
+      </div>
+    </div>`;
   b.classList.remove("hidden");
+  const shareBtn = document.getElementById("share-btn");
+  if (shareBtn) {
+    shareBtn.addEventListener("click", async () => {
+      try {
+        const blob = await generateShareImage(msg.replace(/[^a-zA-Z0-9 _!]/g, ""));
+        const filesArray = [new File([blob], `sudoku-${Date.now()}.png`, { type: blob.type })];
+        if (navigator.canShare && navigator.canShare({ files: filesArray })) {
+          await navigator.share({ files: filesArray, title: 'Sudoku result', text: msg });
+        } else if (navigator.share) {
+          // fallback: share URL not supported for files in some environments
+          const url = URL.createObjectURL(blob);
+          await navigator.share({ title: 'Sudoku result', text: msg + '\n', url });
+          URL.revokeObjectURL(url);
+        } else {
+          // download fallback
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `sudoku-${Date.now()}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
+      } catch (err) {
+        console.error('Share failed', err);
+      }
+    });
+  }
+}
+
+async function generateShareImage(title) {
+  const width = 900;
+  const height = 600;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  // background
+  ctx.fillStyle = '#0f1724';
+  ctx.fillRect(0,0,width,height);
+  // title
+  ctx.fillStyle = '#ffd700';
+  ctx.font = '28px sans-serif';
+  ctx.fillText(title, 24, 48);
+
+  // draw two boards side by side
+  const boardSize = 360;
+  const marginTop = 80;
+  const gap = 40;
+  const leftX = 60;
+  const rightX = leftX + boardSize + gap;
+
+  function drawBoardAt(x, y, board) {
+    const cell = boardSize / 9;
+    // background
+    ctx.fillStyle = '#16213e';
+    ctx.fillRect(x-4, y-4, boardSize+8, boardSize+8);
+    // grid
+    for (let r=0;r<=9;r++){
+      ctx.beginPath();
+      ctx.lineWidth = (r%3===0)?2:1;
+      ctx.strokeStyle = '#aaa';
+      ctx.moveTo(x, y + r*cell);
+      ctx.lineTo(x + boardSize, y + r*cell);
+      ctx.stroke();
+    }
+    for (let c=0;c<=9;c++){
+      ctx.beginPath();
+      ctx.lineWidth = (c%3===0)?2:1;
+      ctx.strokeStyle = '#aaa';
+      ctx.moveTo(x + c*cell, y);
+      ctx.lineTo(x + c*cell, y + boardSize);
+      ctx.stroke();
+    }
+    // numbers
+    ctx.font = `${Math.floor(cell*0.6)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let r=0;r<9;r++) for (let c=0;c<9;c++){
+      const v = (board && board[r])? board[r][c] : 0;
+      if (!v) continue;
+      const cx = x + c*cell + cell/2;
+      const cy = y + r*cell + cell/2;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(v), cx, cy);
+    }
+  }
+
+  // draw player's board on left, opponent on right (use puzzle for base)
+  drawBoardAt(leftX, marginTop, myBoard);
+  drawBoardAt(rightX, marginTop, (function(){
+    // pick any opponent board or empty
+    const oppEl = document.getElementById('opp-name');
+    // build a simple board from DOM if available
+    const oppBoard = [];
+    const oppCells = document.getElementById('opp-board')?.querySelectorAll('.cell') || [];
+    if (oppCells.length === 81) {
+      for (let r=0;r<9;r++){ const row = []; for (let c=0;c<9;c++){ const val = oppCells[r*9+c].value; row.push(val?+val:0);} oppBoard.push(row);} return oppBoard;
+    }
+    return puzzle;
+  })());
+
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }

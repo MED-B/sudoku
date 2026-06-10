@@ -67,3 +67,15 @@ body {
   color: #ffd700;
   z-index: 99;
 }
+
+#winner-banner .content {
+  display: flex; gap: 16px; align-items: center; flex-direction: column;
+}
+
+#share-btn {
+  background: transparent; border: 2px solid #ffd700; color: #ffd700; padding: 8px 12px; border-radius: 8px; cursor: pointer; display:flex; gap:8px; align-items:center; font-size:1rem;
+}
+
+#share-btn svg { width:18px; height:18px; fill: #ffd700; }
+
+#share-btn:active { transform: translateY(1px); }
