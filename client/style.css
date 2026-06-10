@@ -79,3 +79,7 @@ body {
 #share-btn svg { width:18px; height:18px; fill: #ffd700; }
 
 #share-btn:active { transform: translateY(1px); }
+
+#controls { display:flex; gap:8px; align-items:center; }
+#controls button { background:#0f3460; color:#fff; border:1px solid #2b6cb0; padding:6px 10px; border-radius:6px; cursor:pointer; }
+#controls button:hover { filter:brightness(1.1); }

@@ -277,6 +277,37 @@ if (newGameBtn) {
   });
 }
 
+// Restart button: always available, generates a new puzzle after confirmation
+const restartBtn = document.getElementById("restart-btn");
+if (restartBtn) {
+  restartBtn.addEventListener("click", async () => {
+    const ok = confirm("Generate a new puzzle for everyone? This will reset the current game.");
+    if (!ok) return;
+    setStatus("Generating new puzzle...");
+    try {
+      const body = { roomId: sdk && sdk.instanceId };
+      const resp = await fetch("/api/new-puzzle", { method: "POST", headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        if (data && data.puzzle) {
+          puzzle = data.puzzle;
+          myBoard = puzzle.map(r => [...r]);
+          renderMyBoard();
+          validateAll();
+          setStatus("New puzzle generated");
+          return;
+        }
+      }
+      // fallback: request via socket
+      socket.emit("request_new_puzzle", { roomId: sdk && sdk.instanceId });
+      setStatus("Requested new puzzle via socket");
+    } catch (err) {
+      console.error('[sudoku] restart failed', err);
+      setStatus('Failed to generate new puzzle');
+    }
+  });
+}
+
 function puzzlesEqual(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b)) return false;
   for (let r = 0; r < 9; r++) {
