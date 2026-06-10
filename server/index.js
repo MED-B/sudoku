@@ -112,7 +112,7 @@ app.post("/api/new-puzzle", (req, res) => {
       rooms[roomId].players[pid].board = newP.puzzle.map(r => [...r]);
       rooms[roomId].players[pid].finished = false;
     }
-    io.to(roomId).emit("game_state", { puzzle: newP.puzzle, players: sanitizePlayers(rooms[roomId].players) });
+    io.to(roomId).emit("game_state", { puzzle: newP.puzzle, players: sanitizePlayers(rooms[roomId].players), host: rooms[roomId].host });
   }
 
   res.json({ puzzle: newP.puzzle, solution: newP.solution });
@@ -120,6 +120,11 @@ app.post("/api/new-puzzle", (req, res) => {
 
 // ── Game state ────────────────────────────────────────────────
 const rooms = {};
+
+function getHost(players) {
+  const playerIds = Object.keys(players);
+  return playerIds.length > 0 ? playerIds[0] : null;
+}
 
 function generatePuzzle() {
   return [
@@ -153,16 +158,28 @@ function isSolved(board) {
 function sanitizePlayers(players) {
   return Object.fromEntries(
     Object.entries(players).map(([id, p]) => [
-      id, { userId: p.userId, username: p.username, board: p.board, finished: p.finished }
+      id, { userId: p.userId, username: p.username, board: p.board, finished: p.finished, socketId: id }
     ])
   );
+}
+
+function countFilledCells(board) {
+  let count = 0;
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c] !== 0) count++;
+    }
+  }
+  return count;
 }
 
 // ── Socket.io ─────────────────────────────────────────────────
 io.on("connection", (socket) => {
   socket.on("join_room", ({ roomId, userId, username }) => {
     socket.join(roomId);
-    if (!rooms[roomId]) rooms[roomId] = { players: {}, puzzle: generatePuzzle() };
+    if (!rooms[roomId]) {
+      rooms[roomId] = { players: {}, puzzle: generatePuzzle(), host: null };
+    }
 
     const room = rooms[roomId];
     room.players[socket.id] = {
@@ -171,8 +188,13 @@ io.on("connection", (socket) => {
       finished: false,
     };
 
-    socket.emit("game_state", { puzzle: room.puzzle, players: sanitizePlayers(room.players) });
-    socket.to(roomId).emit("player_joined", { players: sanitizePlayers(room.players) });
+    // First player is host
+    if (!room.host) {
+      room.host = socket.id;
+    }
+
+    socket.emit("game_state", { puzzle: room.puzzle, players: sanitizePlayers(room.players), host: room.host });
+    socket.to(roomId).emit("player_joined", { players: sanitizePlayers(room.players), host: room.host });
     socket.data.roomId = roomId;
   });
 
@@ -183,6 +205,9 @@ io.on("connection", (socket) => {
     const player = room.players[socket.id];
     player.board[row][col] = value;
     socket.to(socket.data.roomId).emit("opponent_update", { userId: player.userId, row, col, value });
+    // Broadcast player progress update
+    const filled = countFilledCells(player.board);
+    io.to(socket.data.roomId).emit("player_progress", { socketId: socket.id, username: player.username, filled });
     if (isSolved(player.board)) {
       player.finished = true;
       io.to(socket.data.roomId).emit("player_won", { username: player.username });
@@ -192,8 +217,31 @@ io.on("connection", (socket) => {
   socket.on("disconnect", () => {
     const roomId = socket.data.roomId;
     if (!roomId || !rooms[roomId]) return;
-    delete rooms[roomId].players[socket.id];
-    io.to(roomId).emit("player_left", { players: sanitizePlayers(rooms[roomId].players) });
+    const room = rooms[roomId];
+    delete room.players[socket.id];
+    
+    // If host disconnected, assign host to next player
+    if (room.host === socket.id) {
+      const remainingPlayers = Object.keys(room.players);
+      room.host = remainingPlayers.length > 0 ? remainingPlayers[0] : null;
+    }
+    
+    io.to(roomId).emit("player_left", { players: sanitizePlayers(room.players), host: room.host });
+  });
+
+  socket.on("transfer_host", ({ newHostSocketId }) => {
+    const roomId = socket.data.roomId;
+    if (!roomId || !rooms[roomId]) return;
+    const room = rooms[roomId];
+    
+    // Only current host can transfer
+    if (room.host !== socket.id) return;
+    
+    // New host must exist in the room
+    if (!room.players[newHostSocketId]) return;
+    
+    room.host = newHostSocketId;
+    io.to(roomId).emit("host_transferred", { host: room.host });
   });
 });
 

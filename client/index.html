@@ -15,15 +15,36 @@
   </div>
 
   <div id="game" class="hidden">
-    <div class="arena">
-      <div class="player-section">
-        <h2 id="my-name">You</h2>
-        <div id="my-board" class="board"></div>
+    <div class="game-container">
+      <div class="arena">
+        <div class="player-section">
+          <h2 id="my-name">You</h2>
+          <div id="my-board" class="board"></div>
+        </div>
+        <div class="divider">VS</div>
+        <div class="player-section">
+          <h2 id="opp-name">Waiting...</h2>
+          <div id="opp-board" class="board"></div>
+        </div>
       </div>
-      <div class="divider">VS</div>
-      <div class="player-section">
-        <h2 id="opp-name">Waiting...</h2>
-        <div id="opp-board" class="board"></div>
+
+      <div id="side-panel" class="side-panel">
+        <div class="panel-header">
+          <h3>Game Info</h3>
+        </div>
+        
+        <div class="host-section">
+          <div class="section-title">👑 Host</div>
+          <div id="host-info" class="host-info">
+            <span id="host-name">-</span>
+            <span id="host-badge" class="badge"></span>
+          </div>
+        </div>
+
+        <div class="progress-section">
+          <div class="section-title">📊 Progress</div>
+          <div id="players-progress" class="players-progress"></div>
+        </div>
       </div>
     </div>
   </div>
