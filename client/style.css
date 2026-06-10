@@ -14,12 +14,174 @@ body {
 #status { margin: 20px; font-size: 1.1rem; }
 .hidden { display: none !important; }
 
+.game-container {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
 .arena {
   display: flex;
   gap: 32px;
   align-items: flex-start;
   flex-wrap: wrap;
   justify-content: center;
+}
+
+.side-panel {
+  background: #0f1419;
+  border: 2px solid #2b6cb0;
+  border-radius: 8px;
+  padding: 16px;
+  width: 280px;
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.panel-header {
+  border-bottom: 2px solid #2b6cb0;
+  padding-bottom: 12px;
+  margin-bottom: 8px;
+}
+
+.panel-header h3 {
+  font-size: 1.1rem;
+  color: #a0c4ff;
+  text-transform: uppercase;
+}
+
+.host-section,
+.progress-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-title {
+  font-size: 0.9rem;
+  color: #ffd700;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.host-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #16213e;
+  border-radius: 6px;
+  border-left: 3px solid #ffd700;
+}
+
+#host-name {
+  color: #a0c4ff;
+  font-weight: bold;
+  flex: 1;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #ffd700;
+  color: #1a1a2e;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: bold;
+}
+
+.players-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.player-progress-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  background: #16213e;
+  border-radius: 6px;
+  border-left: 3px solid #a0c4ff;
+  transition: all 0.3s ease;
+}
+
+.player-progress-item.is-me {
+  border-left-color: #6bffa0;
+  background: #0a3020;
+}
+
+.player-progress-item.is-host {
+  border-left-color: #ffd700;
+}
+
+.player-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.player-name {
+  color: #a0c4ff;
+  font-weight: bold;
+  font-size: 0.9rem;
+}
+
+.player-progress-item.is-me .player-name {
+  color: #6bffa0;
+}
+
+.player-status {
+  font-size: 0.75rem;
+  color: #888;
+}
+
+.player-progress-item.is-me .player-status {
+  color: #6bffa0;
+}
+
+.progress-bar-container {
+  width: 100%;
+  height: 20px;
+  background: #0d1b2a;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid #2b6cb0;
+}
+
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #2b6cb0, #a0c4ff);
+  transition: width 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  color: #1a1a2e;
+  font-weight: bold;
+}
+
+.player-progress-item.is-me .progress-bar {
+  background: linear-gradient(90deg, #0a6b2e, #6bffa0);
+}
+
+.progress-text {
+  font-size: 0.75rem;
+  color: #888;
+  display: flex;
+  justify-content: space-between;
+}
+
+.player-name {
+  color: #a0c4ff;
+  font-size: 0.9rem;
 }
 
 .player-section { display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -83,3 +245,16 @@ body {
 #controls { display:flex; gap:8px; align-items:center; }
 #controls button { background:#0f3460; color:#fff; border:1px solid #2b6cb0; padding:6px 10px; border-radius:6px; cursor:pointer; }
 #controls button:hover { filter:brightness(1.1); }
+#controls button:disabled { opacity:0.5; cursor:not-allowed; }
+
+@media (max-width: 1200px) {
+  .game-container {
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  .side-panel {
+    width: 100%;
+    max-width: 400px;
+  }
+}

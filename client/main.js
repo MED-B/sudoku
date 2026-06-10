@@ -8,6 +8,9 @@ let myBoard  = [];
 let puzzle   = [];
 let myUsername = null;
 let sdk = null;
+let currentHost = null;
+let allPlayers = {};
+let mySocketId = null;
 
 function isDiscordEmbed() {
   return new URLSearchParams(window.location.search).has("frame_id");
@@ -83,6 +86,11 @@ async function main() {
     userId:   user.id,
     username: user.username,
   });
+  
+  // Capture socket ID after emit
+  setTimeout(() => {
+    mySocketId = socket.id;
+  }, 100);
 }
 
 main().catch(err => {
@@ -91,18 +99,54 @@ main().catch(err => {
 });
 
 // ── Socket events ─────────────────────────────────────────────
-socket.on("game_state", ({ puzzle: p, players }) => {
+socket.on("game_state", ({ puzzle: p, players, host }) => {
   puzzle  = p;
   myBoard = p.map(r => [...r]);
+  allPlayers = players;
+  // Initialize filled cell count for all players
+  for (const [socketId, player] of Object.entries(allPlayers)) {
+    if (!player.filled) {
+      player.filled = countFilledCells(player.board);
+    }
+  }
+  currentHost = host;
   renderMyBoard();
   validateAll();
   updateOpponent(players);
+  updateSidePanel();
+  updateButtonStates();
   document.getElementById("status").classList.add("hidden");
   showGame();
 });
 
-socket.on("player_joined", ({ players }) => updateOpponent(players));
-socket.on("player_left",   ({ players }) => updateOpponent(players));
+socket.on("player_joined", ({ players, host }) => {
+  allPlayers = players;
+  currentHost = host;
+  updateOpponent(players);
+  updateSidePanel();
+  updateButtonStates();
+});
+
+socket.on("player_left", ({ players, host }) => {
+  allPlayers = players;
+  currentHost = host;
+  updateOpponent(players);
+  updateSidePanel();
+  updateButtonStates();
+});
+
+socket.on("host_transferred", ({ host }) => {
+  currentHost = host;
+  updateSidePanel();
+  updateButtonStates();
+});
+
+socket.on("player_progress", ({ socketId, username, filled }) => {
+  if (allPlayers[socketId]) {
+    allPlayers[socketId].filled = filled;
+    updateSidePanel();
+  }
+});
 
 socket.on("opponent_update", ({ row, col, value }) => {
   const cells = document.getElementById("opp-board").querySelectorAll(".cell");
@@ -234,6 +278,93 @@ function updateOpponent(players) {
   const opp = others[0];
   document.getElementById("opp-name").textContent = opp.username;
   renderOppBoard(opp.board);
+}
+
+// ── Side panel and host management ────────────────────────────
+function countFilledCells(board) {
+  let count = 0;
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c] !== 0) count++;
+    }
+  }
+  return count;
+}
+
+function updateSidePanel() {
+  // Update host info
+  if (currentHost && allPlayers[currentHost]) {
+    const hostPlayer = allPlayers[currentHost];
+    document.getElementById("host-name").textContent = hostPlayer.username;
+    const hostBadge = document.getElementById("host-badge");
+    if (currentHost === mySocketId) {
+      hostBadge.textContent = "YOU";
+      hostBadge.style.background = "#6bffa0";
+      hostBadge.style.color = "#1a1a2e";
+    } else {
+      hostBadge.textContent = "HOSTING";
+      hostBadge.style.background = "#ffd700";
+      hostBadge.style.color = "#1a1a2e";
+    }
+  }
+
+  // Update player progress
+  const progressContainer = document.getElementById("players-progress");
+  progressContainer.innerHTML = "";
+  
+  for (const [socketId, player] of Object.entries(allPlayers)) {
+    const filled = player.filled || countFilledCells(player.board);
+    const percentage = (filled / 81) * 100;
+    const isMe = socketId === mySocketId;
+    const isHost = socketId === currentHost;
+    
+    const progressItem = document.createElement("div");
+    progressItem.className = "player-progress-item";
+    if (isMe) progressItem.classList.add("is-me");
+    if (isHost) progressItem.classList.add("is-host");
+    
+    progressItem.innerHTML = `
+      <div class="player-progress-header">
+        <div class="player-name">${player.username}${isMe ? " (You)" : ""}</div>
+        <div class="player-status">${player.finished ? "✓ Complete" : ""}</div>
+      </div>
+      <div class="progress-bar-container">
+        <div class="progress-bar" style="width: ${percentage}%">
+          ${Math.round(percentage)}%
+        </div>
+      </div>
+      <div class="progress-text">
+        <span>${filled} / 81 cells</span>
+        ${isHost && !isMe ? `<button class="make-host-btn" data-socket-id="${socketId}" style="background:none;border:none;color:#ffd700;cursor:pointer;padding:0;font-size:0.75rem;font-weight:bold;">Make Host</button>` : ""}
+      </div>
+    `;
+    
+    progressContainer.appendChild(progressItem);
+  }
+
+  // Add event listeners for make host buttons
+  document.querySelectorAll(".make-host-btn").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      const newHostSocketId = e.target.dataset.socketId;
+      socket.emit("transfer_host", { newHostSocketId });
+    });
+  });
+}
+
+function updateButtonStates() {
+  const isHost = currentHost === mySocketId;
+  const newGameBtn = document.getElementById("new-game");
+  const restartBtn = document.getElementById("restart-btn");
+  
+  if (newGameBtn) {
+    newGameBtn.disabled = !isHost;
+    newGameBtn.title = isHost ? "Generate a new game" : "Only the host can generate new games";
+  }
+  
+  if (restartBtn) {
+    restartBtn.disabled = !isHost;
+    restartBtn.title = isHost ? "Generate a new puzzle and reset the game" : "Only the host can generate new puzzles";
+  }
 }
 
 // New Game button handler: request new puzzle from server (REST), fallback to socket
