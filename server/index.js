@@ -52,6 +52,72 @@ app.get("/api/debug-env", (req, res) => {
   res.json({ clientIdSet: !!id, clientIdMasked: id ? maskId(id) : null });
 });
 
+// Helper: random puzzle generator derived from base solution
+const baseSolution = [
+  [5,3,4,6,7,8,9,1,2],
+  [6,7,2,1,9,5,3,4,8],
+  [1,9,8,3,4,2,5,6,7],
+  [8,5,9,7,6,1,4,2,3],
+  [4,2,6,8,5,3,7,9,1],
+  [7,1,3,9,2,4,8,5,6],
+  [9,6,1,5,3,7,2,8,4],
+  [2,8,7,4,1,9,6,3,5],
+  [3,4,5,2,8,6,1,7,9],
+];
+
+function randInt(max) { return Math.floor(Math.random() * max); }
+
+function shuffledArray(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function generateRandomPuzzle() {
+  const digits = shuffledArray([1,2,3,4,5,6,7,8,9]);
+  const mapping = {};
+  for (let i = 0; i < 9; i++) mapping[i+1] = digits[i];
+  const solved = baseSolution.map(row => row.map(v => mapping[v]));
+  const puzzle = solved.map(row => row.slice());
+  const cellsToRemove = 50 + randInt(6);
+  let removed = 0;
+  while (removed < cellsToRemove) {
+    const r = randInt(9);
+    const c = randInt(9);
+    if (puzzle[r][c] !== 0) {
+      puzzle[r][c] = 0;
+      removed++;
+    }
+  }
+  return { puzzle, solution: solved };
+}
+
+// Create a new puzzle (POST). Optional body: { roomId }
+app.post("/api/new-puzzle", (req, res) => {
+  const { roomId } = req.body || {};
+  let newP;
+  let tries = 0;
+  do {
+    newP = generateRandomPuzzle();
+    tries++;
+    if (tries > 10) break;
+  } while (roomId && rooms[roomId] && JSON.stringify(rooms[roomId].puzzle) === JSON.stringify(newP.puzzle));
+
+  if (roomId && rooms[roomId]) {
+    rooms[roomId].puzzle = newP.puzzle;
+    for (const pid of Object.keys(rooms[roomId].players)) {
+      rooms[roomId].players[pid].board = newP.puzzle.map(r => [...r]);
+      rooms[roomId].players[pid].finished = false;
+    }
+    io.to(roomId).emit("game_state", { puzzle: newP.puzzle, players: sanitizePlayers(rooms[roomId].players) });
+  }
+
+  res.json({ puzzle: newP.puzzle, solution: newP.solution });
+});
+
 // ── Game state ────────────────────────────────────────────────
 const rooms = {};
 
