@@ -275,10 +275,17 @@ io.on("connection", (socket) => {
 
   socket.on("request_new_puzzle", ({ roomId }) => {
     const targetRoomId = roomId || socket.data.roomId;
-    if (!targetRoomId || !rooms[targetRoomId]) return;
+    if (!targetRoomId || !rooms[targetRoomId]) {
+      console.error("[sudoku] request_new_puzzle: invalid room", targetRoomId);
+      return;
+    }
     const room = rooms[targetRoomId];
-    if (room.host !== socket.id) return;
+    if (room.host !== socket.id) {
+      console.error("[sudoku] request_new_puzzle: not host. currentHost:", room.host, "socketId:", socket.id);
+      return;
+    }
 
+    console.log("[sudoku] request_new_puzzle: generating new puzzle");
     const newP = generateRandomPuzzle();
     room.puzzle = newP.puzzle;
     room.solution = newP.solution;
@@ -291,10 +298,17 @@ io.on("connection", (socket) => {
 
   socket.on("reveal_solution", ({ roomId }) => {
     const targetRoomId = roomId || socket.data.roomId;
-    if (!targetRoomId || !rooms[targetRoomId]) return;
+    if (!targetRoomId || !rooms[targetRoomId]) {
+      console.error("[sudoku] reveal_solution: invalid room", targetRoomId);
+      return;
+    }
     const room = rooms[targetRoomId];
-    if (room.host !== socket.id) return;
+    if (room.host !== socket.id) {
+      console.error("[sudoku] reveal_solution: not host. currentHost:", room.host, "socketId:", socket.id);
+      return;
+    }
 
+    console.log("[sudoku] reveal_solution: showing solution");
     for (const pid of Object.keys(room.players)) {
       room.players[pid].finished = true;
     }

@@ -298,10 +298,30 @@ function renderOppBoard(board) {
 
 function updateOpponent(players) {
   const others = Object.values(players).filter(p => p.userId !== myUserId);
-  if (!others.length) return;
-  const opp = others[0];
-  document.getElementById("opp-name").textContent = opp.username;
-  renderOppBoard(opp.board);
+  if (others.length) {
+    const opp = others[0];
+    document.getElementById("opp-name").textContent = opp.username;
+    renderOppBoard(opp.board);
+  } else {
+    document.getElementById("opp-name").textContent = "Solo";
+    renderEmptyBoard();
+  }
+}
+
+function renderEmptyBoard() {
+  const el = document.getElementById("opp-board");
+  el.innerHTML = "";
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "cell";
+      input.readOnly = true;
+      input.value = "";
+      input.style.opacity = "0.3";
+      el.appendChild(input);
+    }
+  }
 }
 
 function showLobby() {
@@ -471,6 +491,7 @@ if (restartBtn) {
     }
     const ok = confirm("Restart the game for everyone in this room? This will reset progress and generate a new puzzle.");
     if (!ok) return;
+    console.log("[sudoku] Restart clicked by host. myRoomId:", myRoomId, "mySocketId:", mySocketId, "currentHost:", currentHost);
     setStatus("Generating new puzzle...");
     try {
       const body = { roomId: myRoomId };
@@ -487,6 +508,7 @@ if (restartBtn) {
           return;
         }
       }
+      console.log("[sudoku] Restart: /api/new-puzzle failed, using socket fallback");
       socket.emit("request_new_puzzle", { roomId: myRoomId });
       setStatus("Requested new puzzle via socket");
     } catch (err) {
@@ -504,6 +526,7 @@ if (showSolutionBtn) {
     }
     const ok = confirm("Reveal the full solution and finish the game as lost for everyone in the room?");
     if (!ok) return;
+    console.log("[sudoku] Show Solution clicked by host. myRoomId:", myRoomId, "mySocketId:", mySocketId, "currentHost:", currentHost);
     socket.emit("reveal_solution", { roomId: myRoomId });
   });
 }
