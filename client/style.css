@@ -31,6 +31,12 @@ body {
   color: #a0c4ff;
 }
 
+.nav-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
 .nav-button {
   background: #0f3460;
   color: #fff;
@@ -38,6 +44,14 @@ body {
   padding: 8px 14px;
   border-radius: 8px;
   cursor: pointer;
+}
+
+.nav-button:hover {
+  filter: brightness(1.1);
+}
+
+.nav-button.hidden {
+  display: none !important;
 }
 
 .lobby-panel {
