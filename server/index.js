@@ -163,6 +163,45 @@ function sanitizePlayers(players) {
   );
 }
 
+function getRoomsList() {
+  return Object.entries(rooms).map(([roomId, room]) => ({
+    roomId,
+    players: Object.keys(room.players).length,
+    host: room.host ? room.players[room.host]?.username : null,
+  }));
+}
+
+function broadcastRoomsList() {
+  io.emit("rooms_list", getRoomsList());
+}
+
+function removePlayerFromRoom(socket) {
+  const previousRoomId = socket.data.roomId;
+  if (!previousRoomId || !rooms[previousRoomId]) return;
+
+  const previousRoom = rooms[previousRoomId];
+  delete previousRoom.players[socket.id];
+  socket.leave(previousRoomId);
+  socket.data.roomId = null;
+
+  if (Object.keys(previousRoom.players).length === 0) {
+    delete rooms[previousRoomId];
+    broadcastRoomsList();
+    return;
+  }
+
+  if (previousRoom.host === socket.id) {
+    const remainingPlayers = Object.keys(previousRoom.players);
+    previousRoom.host = remainingPlayers.length > 0 ? remainingPlayers[0] : null;
+  }
+
+  io.to(previousRoomId).emit("player_left", {
+    players: sanitizePlayers(previousRoom.players),
+    host: previousRoom.host,
+  });
+  broadcastRoomsList();
+}
+
 function countFilledCells(board) {
   let count = 0;
   for (let r = 0; r < 9; r++) {
@@ -175,27 +214,41 @@ function countFilledCells(board) {
 
 // ── Socket.io ─────────────────────────────────────────────────
 io.on("connection", (socket) => {
+  socket.emit("rooms_list", getRoomsList());
+
+  socket.on("list_rooms", () => {
+    socket.emit("rooms_list", getRoomsList());
+  });
+
   socket.on("join_room", ({ roomId, userId, username }) => {
-    socket.join(roomId);
+    if (!roomId || !userId || !username) return;
+
+    if (socket.data.roomId && socket.data.roomId !== roomId) {
+      removePlayerFromRoom(socket);
+    }
+
     if (!rooms[roomId]) {
       rooms[roomId] = { players: {}, puzzle: generatePuzzle(), host: null };
     }
 
     const room = rooms[roomId];
+    socket.join(roomId);
     room.players[socket.id] = {
-      userId, username,
+      userId,
+      username,
       board: room.puzzle.map(row => [...row]),
       finished: false,
     };
 
-    // First player is host
     if (!room.host) {
       room.host = socket.id;
     }
 
+    socket.data.roomId = roomId;
+    socket.emit("joined_room", { roomId, host: room.host });
     socket.emit("game_state", { puzzle: room.puzzle, players: sanitizePlayers(room.players), host: room.host });
     socket.to(roomId).emit("player_joined", { players: sanitizePlayers(room.players), host: room.host });
-    socket.data.roomId = roomId;
+    broadcastRoomsList();
   });
 
   socket.on("cell_update", ({ row, col, value }) => {
@@ -215,18 +268,20 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    const roomId = socket.data.roomId;
-    if (!roomId || !rooms[roomId]) return;
-    const room = rooms[roomId];
-    delete room.players[socket.id];
-    
-    // If host disconnected, assign host to next player
-    if (room.host === socket.id) {
-      const remainingPlayers = Object.keys(room.players);
-      room.host = remainingPlayers.length > 0 ? remainingPlayers[0] : null;
+    removePlayerFromRoom(socket);
+  });
+
+  socket.on("request_new_puzzle", ({ roomId }) => {
+    const targetRoomId = roomId || socket.data.roomId;
+    if (!targetRoomId || !rooms[targetRoomId]) return;
+    const room = rooms[targetRoomId];
+    const newP = generateRandomPuzzle();
+    room.puzzle = newP.puzzle;
+    for (const pid of Object.keys(room.players)) {
+      room.players[pid].board = newP.puzzle.map(r => [...r]);
+      room.players[pid].finished = false;
     }
-    
-    io.to(roomId).emit("player_left", { players: sanitizePlayers(room.players), host: room.host });
+    io.to(targetRoomId).emit("game_state", { puzzle: room.puzzle, players: sanitizePlayers(room.players), host: room.host });
   });
 
   socket.on("transfer_host", ({ newHostSocketId }) => {

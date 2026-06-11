@@ -11,6 +11,113 @@ body {
   min-height: 100vh;
 }
 
+.top-nav {
+  width: 100%;
+  max-width: 1040px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: rgba(15, 20, 25, 0.92);
+  border: 1px solid #2b6cb0;
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.brand {
+  font-size: 1.1rem;
+  font-weight: bold;
+  color: #a0c4ff;
+}
+
+.nav-button {
+  background: #0f3460;
+  color: #fff;
+  border: 1px solid #2b6cb0;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.lobby-panel {
+  width: 100%;
+  max-width: 1040px;
+  background: #0f1419;
+  border: 2px solid #2b6cb0;
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.room-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.room-actions input {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #2b6cb0;
+  background: #16213e;
+  color: #eee;
+}
+
+.room-actions button {
+  background: #0f3460;
+  color: #fff;
+  border: 1px solid #2b6cb0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.room-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.room-card {
+  background: #16213e;
+  border: 1px solid #2b6cb0;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.room-card .room-title {
+  font-size: 0.95rem;
+  color: #a0c4ff;
+  font-weight: bold;
+}
+
+.room-card .room-meta {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.room-card button {
+  align-self: flex-start;
+  background: #0f3460;
+  color: #fff;
+  border: 1px solid #2b6cb0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
 #status { margin: 20px; font-size: 1.1rem; }
 .hidden { display: none !important; }
 
