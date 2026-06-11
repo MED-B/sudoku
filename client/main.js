@@ -498,6 +498,38 @@ function updateButtonStates() {
   }
 }
 
+let confirmResolver = null;
+function showConfirmDialog(message) {
+  const dialog = document.getElementById("confirm-dialog");
+  const text = document.getElementById("confirm-text");
+  const yes = document.getElementById("confirm-yes");
+  const no = document.getElementById("confirm-no");
+
+  text.textContent = message;
+  dialog.classList.remove("hidden");
+
+  return new Promise((resolve) => {
+    confirmResolver = resolve;
+
+    const cleanup = () => {
+      dialog.classList.add("hidden");
+      yes.onclick = null;
+      no.onclick = null;
+      confirmResolver = null;
+    };
+
+    yes.onclick = () => {
+      cleanup();
+      resolve(true);
+    };
+
+    no.onclick = () => {
+      cleanup();
+      resolve(false);
+    };
+  });
+}
+
 const createRoomBtn = document.getElementById("create-room");
 const newRoomInput = document.getElementById("new-room-id");
 if (createRoomBtn) {
@@ -514,14 +546,14 @@ if (restartBtn) {
   restartBtn.addEventListener("click", async () => {
     console.log("[sudoku] Restart button clicked");
     if (!myRoomId) {
-      alert("Not in a room yet!");
+      setStatus("Not in a room yet.");
       return;
     }
     if (!socket.connected) {
-      alert("Socket not connected! Refresh the page.");
+      setStatus("Socket not connected. Refresh the page.");
       return;
     }
-    const ok = confirm("Restart the game for everyone in this room? This will reset progress and generate a new puzzle.");
+    const ok = await showConfirmDialog("Restart the game for everyone in this room? This will reset progress and generate a new puzzle.");
     if (!ok) return;
     
     restartBtn.disabled = true;
@@ -554,7 +586,6 @@ if (restartBtn) {
     } catch (err) {
       console.error('[sudoku] restart failed', err);
       setStatus('Failed to restart: ' + err.message);
-      alert('Restart failed: ' + err.message);
     } finally {
       restartBtn.disabled = false;
       restartBtn.textContent = "Restart Game";
@@ -563,17 +594,17 @@ if (restartBtn) {
 }
 
 if (showSolutionBtn) {
-  showSolutionBtn.addEventListener("click", () => {
+  showSolutionBtn.addEventListener("click", async () => {
     console.log("[sudoku] Show Solution button clicked");
     if (!myRoomId) {
-      alert("Not in a room yet!");
+      setStatus("Not in a room yet.");
       return;
     }
     if (!socket.connected) {
-      alert("Socket not connected! Refresh the page.");
+      setStatus("Socket not connected. Refresh the page.");
       return;
     }
-    const ok = confirm("Reveal the full solution and finish the game as lost for everyone in the room?");
+    const ok = await showConfirmDialog("Reveal the full solution and finish the game as lost for everyone in the room?");
     if (!ok) return;
     
     showSolutionBtn.disabled = true;
