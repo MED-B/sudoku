@@ -284,6 +284,12 @@ io.on("connection", (socket) => {
     removePlayerFromRoom(socket);
   });
 
+  socket.on("leave_room", () => {
+    removePlayerFromRoom(socket);
+    socket.emit("left_room");
+    broadcastRoomsList();
+  });
+
   socket.on("request_new_puzzle", ({ roomId }) => {
     const targetRoomId = roomId || socket.data.roomId;
     if (!targetRoomId || !rooms[targetRoomId]) {
