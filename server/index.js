@@ -108,11 +108,12 @@ app.post("/api/new-puzzle", (req, res) => {
 
   if (roomId && rooms[roomId]) {
     rooms[roomId].puzzle = newP.puzzle;
+    rooms[roomId].solution = newP.solution;
     for (const pid of Object.keys(rooms[roomId].players)) {
       rooms[roomId].players[pid].board = newP.puzzle.map(r => [...r]);
       rooms[roomId].players[pid].finished = false;
     }
-    io.to(roomId).emit("game_state", { puzzle: newP.puzzle, players: sanitizePlayers(rooms[roomId].players), host: rooms[roomId].host });
+    io.to(roomId).emit("game_state", { puzzle: newP.puzzle, solution: newP.solution, players: sanitizePlayers(rooms[roomId].players), host: rooms[roomId].host });
   }
 
   res.json({ puzzle: newP.puzzle, solution: newP.solution });
@@ -228,7 +229,8 @@ io.on("connection", (socket) => {
     }
 
     if (!rooms[roomId]) {
-      rooms[roomId] = { players: {}, puzzle: generatePuzzle(), host: null };
+      const newPuzzle = generateRandomPuzzle();
+      rooms[roomId] = { players: {}, puzzle: newPuzzle.puzzle, solution: newPuzzle.solution, host: null };
     }
 
     const room = rooms[roomId];
@@ -246,7 +248,7 @@ io.on("connection", (socket) => {
 
     socket.data.roomId = roomId;
     socket.emit("joined_room", { roomId, host: room.host });
-    socket.emit("game_state", { puzzle: room.puzzle, players: sanitizePlayers(room.players), host: room.host });
+    socket.emit("game_state", { puzzle: room.puzzle, solution: room.solution, players: sanitizePlayers(room.players), host: room.host });
     socket.to(roomId).emit("player_joined", { players: sanitizePlayers(room.players), host: room.host });
     broadcastRoomsList();
   });
@@ -275,13 +277,28 @@ io.on("connection", (socket) => {
     const targetRoomId = roomId || socket.data.roomId;
     if (!targetRoomId || !rooms[targetRoomId]) return;
     const room = rooms[targetRoomId];
+    if (room.host !== socket.id) return;
+
     const newP = generateRandomPuzzle();
     room.puzzle = newP.puzzle;
+    room.solution = newP.solution;
     for (const pid of Object.keys(room.players)) {
       room.players[pid].board = newP.puzzle.map(r => [...r]);
       room.players[pid].finished = false;
     }
-    io.to(targetRoomId).emit("game_state", { puzzle: room.puzzle, players: sanitizePlayers(room.players), host: room.host });
+    io.to(targetRoomId).emit("game_state", { puzzle: room.puzzle, solution: room.solution, players: sanitizePlayers(room.players), host: room.host });
+  });
+
+  socket.on("reveal_solution", ({ roomId }) => {
+    const targetRoomId = roomId || socket.data.roomId;
+    if (!targetRoomId || !rooms[targetRoomId]) return;
+    const room = rooms[targetRoomId];
+    if (room.host !== socket.id) return;
+
+    for (const pid of Object.keys(room.players)) {
+      room.players[pid].finished = true;
+    }
+    io.to(targetRoomId).emit("show_solution", { solution: room.solution });
   });
 
   socket.on("transfer_host", ({ newHostSocketId }) => {

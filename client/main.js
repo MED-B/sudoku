@@ -6,6 +6,7 @@ const socket = io();
 let myUserId = null;
 let myBoard  = [];
 let puzzle   = [];
+let currentSolution = null;
 let myUsername = null;
 let sdk = null;
 let currentHost = null;
@@ -95,8 +96,9 @@ main().catch(err => {
 });
 
 // ── Socket events ─────────────────────────────────────────────
-socket.on("game_state", ({ puzzle: p, players, host }) => {
+socket.on("game_state", ({ puzzle: p, solution, players, host }) => {
   puzzle  = p;
+  currentSolution = solution || currentSolution;
   myBoard = p.map(r => [...r]);
   allPlayers = players;
   // Initialize filled cell count for all players
@@ -121,6 +123,21 @@ socket.on("player_joined", ({ players, host }) => {
   updateOpponent(players);
   updateSidePanel();
   updateButtonStates();
+});
+
+socket.on("show_solution", ({ solution }) => {
+  if (!Array.isArray(solution)) return;
+  currentSolution = solution;
+  puzzle = solution;
+  myBoard = solution.map(r => [...r]);
+  for (const player of Object.values(allPlayers)) {
+    player.finished = true;
+  }
+  renderMyBoard();
+  renderOppBoard(solution);
+  updateSidePanel();
+  updateButtonStates();
+  showBanner("All players lost — solution revealed.");
 });
 
 socket.on("player_left", ({ players, host }) => {
@@ -413,6 +430,7 @@ function updateSidePanel() {
 function updateButtonStates() {
   const isHost = currentHost === mySocketId;
   const restartBtn = document.getElementById("restart-btn");
+  const showSolutionBtn = document.getElementById("show-solution-btn");
   
   if (restartBtn) {
     if (myRoomId && isHost) {
@@ -420,6 +438,15 @@ function updateButtonStates() {
       restartBtn.title = "Restart game for all players in this room";
     } else {
       restartBtn.classList.add("hidden");
+    }
+  }
+
+  if (showSolutionBtn) {
+    if (myRoomId && isHost) {
+      showSolutionBtn.classList.remove("hidden");
+      showSolutionBtn.title = "Reveal the solution and end the game for everyone";
+    } else {
+      showSolutionBtn.classList.add("hidden");
     }
   }
 }
@@ -435,13 +462,14 @@ if (createRoomBtn) {
 }
 
 const restartBtn = document.getElementById("restart-btn");
+const showSolutionBtn = document.getElementById("show-solution-btn");
 if (restartBtn) {
   restartBtn.addEventListener("click", async () => {
     if (!myRoomId) {
       setStatus("Join a room first.");
       return;
     }
-    const ok = confirm("Generate a new puzzle for everyone? This will reset the current game.");
+    const ok = confirm("Restart the game for everyone in this room? This will reset progress and generate a new puzzle.");
     if (!ok) return;
     setStatus("Generating new puzzle...");
     try {
@@ -451,6 +479,7 @@ if (restartBtn) {
         const data = await resp.json().catch(() => ({}));
         if (data && data.puzzle) {
           puzzle = data.puzzle;
+          currentSolution = data.solution || currentSolution;
           myBoard = puzzle.map(r => [...r]);
           renderMyBoard();
           validateAll();
@@ -464,6 +493,18 @@ if (restartBtn) {
       console.error('[sudoku] restart failed', err);
       setStatus('Failed to generate new puzzle');
     }
+  });
+}
+
+if (showSolutionBtn) {
+  showSolutionBtn.addEventListener("click", () => {
+    if (!myRoomId) {
+      setStatus("Join a room first.");
+      return;
+    }
+    const ok = confirm("Reveal the full solution and finish the game as lost for everyone in the room?");
+    if (!ok) return;
+    socket.emit("reveal_solution", { roomId: myRoomId });
   });
 }
 
