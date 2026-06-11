@@ -66,11 +66,27 @@ async function main() {
   // console.log("[sudoku] sdk.commands.authorize() completed, code:", code);
 
   setStatus("Fetching token...");
-  const { access_token } = await fetch("/api/token", {
+  let tokenResp = await fetch("/api/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code }),
-  }).then(r => r.json());
+  });
+  
+  if (!tokenResp.ok) {
+    console.warn("[sudoku] Token fetch failed, retrying...");
+    await new Promise(r => setTimeout(r, 1000));
+    tokenResp = await fetch("/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+  }
+  
+  if (!tokenResp.ok) {
+    throw new Error("Token fetch failed: " + tokenResp.status);
+  }
+  
+  const { access_token } = await tokenResp.json();
   // console.log("[sudoku] Token fetched, access_token:", access_token ? "present" : "missing");
 
   setStatus("Authenticating...");
@@ -485,49 +501,80 @@ const restartBtn = document.getElementById("restart-btn");
 const showSolutionBtn = document.getElementById("show-solution-btn");
 if (restartBtn) {
   restartBtn.addEventListener("click", async () => {
+    console.log("[sudoku] Restart button clicked");
     if (!myRoomId) {
-      setStatus("Join a room first.");
+      alert("Not in a room yet!");
+      return;
+    }
+    if (!socket.connected) {
+      alert("Socket not connected! Refresh the page.");
       return;
     }
     const ok = confirm("Restart the game for everyone in this room? This will reset progress and generate a new puzzle.");
     if (!ok) return;
-    console.log("[sudoku] Restart clicked by host. myRoomId:", myRoomId, "mySocketId:", mySocketId, "currentHost:", currentHost);
+    
+    restartBtn.disabled = true;
+    restartBtn.textContent = "Restarting...";
     setStatus("Generating new puzzle...");
+    
     try {
       const body = { roomId: myRoomId };
+      console.log("[sudoku] Sending restart request to /api/new-puzzle", body);
       const resp = await fetch("/api/new-puzzle", { method: "POST", headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      console.log("[sudoku] /api/new-puzzle response status:", resp.status);
+      
       if (resp.ok) {
         const data = await resp.json().catch(() => ({}));
         if (data && data.puzzle) {
+          console.log("[sudoku] Restart successful");
           puzzle = data.puzzle;
           currentSolution = data.solution || currentSolution;
           myBoard = puzzle.map(r => [...r]);
           renderMyBoard();
           validateAll();
-          setStatus("New puzzle generated");
+          setStatus("✓ Puzzle restarted for all players!");
+          restartBtn.textContent = "Restart Game";
           return;
         }
       }
-      console.log("[sudoku] Restart: /api/new-puzzle failed, using socket fallback");
+      console.log("[sudoku] /api/new-puzzle response not ok, falling back to socket");
       socket.emit("request_new_puzzle", { roomId: myRoomId });
-      setStatus("Requested new puzzle via socket");
+      setStatus("Sent restart request via socket...");
     } catch (err) {
       console.error('[sudoku] restart failed', err);
-      setStatus('Failed to generate new puzzle');
+      setStatus('Failed to restart: ' + err.message);
+      alert('Restart failed: ' + err.message);
+    } finally {
+      restartBtn.disabled = false;
+      restartBtn.textContent = "Restart Game";
     }
   });
 }
 
 if (showSolutionBtn) {
   showSolutionBtn.addEventListener("click", () => {
+    console.log("[sudoku] Show Solution button clicked");
     if (!myRoomId) {
-      setStatus("Join a room first.");
+      alert("Not in a room yet!");
+      return;
+    }
+    if (!socket.connected) {
+      alert("Socket not connected! Refresh the page.");
       return;
     }
     const ok = confirm("Reveal the full solution and finish the game as lost for everyone in the room?");
     if (!ok) return;
-    console.log("[sudoku] Show Solution clicked by host. myRoomId:", myRoomId, "mySocketId:", mySocketId, "currentHost:", currentHost);
+    
+    showSolutionBtn.disabled = true;
+    showSolutionBtn.textContent = "Revealing...";
+    console.log("[sudoku] Emitting reveal_solution", { roomId: myRoomId });
     socket.emit("reveal_solution", { roomId: myRoomId });
+    setStatus("Revealing solution...");
+    
+    setTimeout(() => {
+      showSolutionBtn.disabled = false;
+      showSolutionBtn.textContent = "Show Solution";
+    }, 2000);
   });
 }
 
