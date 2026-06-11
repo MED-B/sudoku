@@ -9,9 +9,18 @@
 <body>
   <div id="status">Connecting...</div>
 
-  <div id="controls" style="margin:12px 0; display:flex; gap:8px; align-items:center;">
-    <button id="new-game">New Game</button>
-    <button id="restart-btn">Restart (Generate New)</button>
+  <header class="top-nav">
+    <div class="brand">🧩 Sudoku Battle</div>
+    <button id="restart-btn" class="nav-button hidden">Restart Game</button>
+  </header>
+
+  <div id="lobby" class="lobby-panel">
+    <div class="room-actions">
+      <input id="new-room-id" type="text" placeholder="Room name or ID (optional)" />
+      <button id="create-room">Create Room</button>
+    </div>
+    <div class="section-title">Available Rooms</div>
+    <div id="room-list" class="room-list"></div>
   </div>
 
   <div id="game" class="hidden">

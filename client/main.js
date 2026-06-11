@@ -11,6 +11,7 @@ let sdk = null;
 let currentHost = null;
 let allPlayers = {};
 let mySocketId = null;
+let myRoomId = null;
 
 function isDiscordEmbed() {
   return new URLSearchParams(window.location.search).has("frame_id");
@@ -80,14 +81,9 @@ async function main() {
   myUsername = user.username;
   document.getElementById("my-name").textContent = user.username;
 
-  setStatus("Joining room...");
-  socket.emit("join_room", {
-    roomId:   sdk.instanceId,
-    userId:   user.id,
-    username: user.username,
-  });
-  
-  // Capture socket ID after emit
+  setStatus("Choose a room or create one.");
+  socket.emit("list_rooms");
+
   setTimeout(() => {
     mySocketId = socket.id;
   }, 100);
@@ -156,6 +152,17 @@ socket.on("opponent_update", ({ row, col, value }) => {
 
 socket.on("player_won", ({ username }) => {
   showBanner(username === myUsername ? "🏆 You win!" : `🏆 ${username} wins!`);
+});
+
+socket.on("joined_room", ({ roomId }) => {
+  myRoomId = roomId;
+  hideLobby();
+  setStatus(`Joined room ${roomId}`);
+  updateButtonStates();
+});
+
+socket.on("rooms_list", (rooms) => {
+  updateRoomsList(rooms);
 });
 
 // ── My board ──────────────────────────────────────────────────
@@ -280,6 +287,55 @@ function updateOpponent(players) {
   renderOppBoard(opp.board);
 }
 
+function showLobby() {
+  document.getElementById("lobby").classList.remove("hidden");
+}
+
+function hideLobby() {
+  document.getElementById("lobby").classList.add("hidden");
+}
+
+function joinRoom(roomId) {
+  if (!roomId) return;
+  setStatus(`Joining room ${roomId}...`);
+  socket.emit("join_room", {
+    roomId,
+    userId: myUserId,
+    username: myUsername,
+  });
+}
+
+function updateRoomsList(rooms) {
+  const container = document.getElementById("room-list");
+  container.innerHTML = "";
+  if (!rooms || !rooms.length) {
+    container.textContent = "No rooms yet. Create one to start playing.";
+    return;
+  }
+
+  rooms.forEach(room => {
+    const card = document.createElement("div");
+    card.className = "room-card";
+    card.innerHTML = `
+      <div class="room-title">${room.roomId}</div>
+      <div class="room-meta">
+        <span>${room.players} player${room.players === 1 ? "" : "s"}</span>
+        <span>${room.host ? `Host: ${room.host}` : "Waiting for host"}</span>
+      </div>
+      <button class="join-room-btn" data-room-id="${room.roomId}">${room.roomId === myRoomId ? "Joined" : "Join"}</button>
+    `;
+    container.appendChild(card);
+  });
+
+  container.querySelectorAll(".join-room-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const roomId = btn.dataset.roomId;
+      if (!roomId || roomId === myRoomId) return;
+      joinRoom(roomId);
+    });
+  });
+}
+
 // ── Side panel and host management ────────────────────────────
 function countFilledCells(board) {
   let count = 0;
@@ -323,6 +379,9 @@ function updateSidePanel() {
     if (isMe) progressItem.classList.add("is-me");
     if (isHost) progressItem.classList.add("is-host");
     
+    const isCurrentUserHost = currentHost === mySocketId;
+    const canTransferHost = isCurrentUserHost && !isMe;
+    
     progressItem.innerHTML = `
       <div class="player-progress-header">
         <div class="player-name">${player.username}${isMe ? " (You)" : ""}</div>
@@ -335,7 +394,7 @@ function updateSidePanel() {
       </div>
       <div class="progress-text">
         <span>${filled} / 81 cells</span>
-        ${isHost && !isMe ? `<button class="make-host-btn" data-socket-id="${socketId}" style="background:none;border:none;color:#ffd700;cursor:pointer;padding:0;font-size:0.75rem;font-weight:bold;">Make Host</button>` : ""}
+        ${canTransferHost ? `<button class="make-host-btn" data-socket-id="${socketId}" style="background:none;border:none;color:#ffd700;cursor:pointer;padding:0;font-size:0.75rem;font-weight:bold;">Make Host</button>` : ""}
       </div>
     `;
     
@@ -353,70 +412,40 @@ function updateSidePanel() {
 
 function updateButtonStates() {
   const isHost = currentHost === mySocketId;
-  const newGameBtn = document.getElementById("new-game");
   const restartBtn = document.getElementById("restart-btn");
   
-  if (newGameBtn) {
-    newGameBtn.disabled = !isHost;
-    newGameBtn.title = isHost ? "Generate a new game" : "Only the host can generate new games";
-  }
-  
   if (restartBtn) {
-    restartBtn.disabled = !isHost;
-    restartBtn.title = isHost ? "Generate a new puzzle and reset the game" : "Only the host can generate new puzzles";
+    if (myRoomId && isHost) {
+      restartBtn.classList.remove("hidden");
+      restartBtn.title = "Restart game for all players in this room";
+    } else {
+      restartBtn.classList.add("hidden");
+    }
   }
 }
 
-// New Game button handler: request new puzzle from server (REST), fallback to socket
-const newGameBtn = document.getElementById("new-game");
-if (newGameBtn) {
-  newGameBtn.addEventListener("click", async () => {
-    setStatus("Requesting new puzzle...");
-    try {
-      // Try up to 5 times to get a different puzzle
-      let tries = 0;
-      let got = false;
-      while (tries < 5 && !got) {
-        const resp = await fetch("/api/new-puzzle", { method: "POST" });
-        if (resp.ok) {
-          const data = await resp.json().catch(() => ({}));
-          if (data && data.puzzle) {
-            const newP = data.puzzle;
-            if (!puzzlesEqual(puzzle, newP)) {
-              puzzle = newP;
-              myBoard = puzzle.map(r => [...r]);
-              renderMyBoard();
-              validateAll();
-              setStatus("New puzzle loaded");
-              socket.emit("new_game", { roomId: sdk && sdk.instanceId });
-              got = true;
-              break;
-            }
-          }
-        }
-        tries++;
-      }
-      if (!got) {
-        // Fallback: ask server via socket (server should broadcast new game)
-        socket.emit("request_new_puzzle", { roomId: sdk && sdk.instanceId });
-        setStatus("Requested new puzzle via socket");
-      }
-    } catch (err) {
-      console.error("[sudoku] New game request failed:", err);
-      setStatus("Failed to get new puzzle");
-    }
+const createRoomBtn = document.getElementById("create-room");
+const newRoomInput = document.getElementById("new-room-id");
+if (createRoomBtn) {
+  createRoomBtn.addEventListener("click", () => {
+    const requestedRoom = newRoomInput.value.trim();
+    const roomId = requestedRoom || `room-${Math.random().toString(36).slice(2, 7)}`;
+    joinRoom(roomId);
   });
 }
 
-// Restart button: always available, generates a new puzzle after confirmation
 const restartBtn = document.getElementById("restart-btn");
 if (restartBtn) {
   restartBtn.addEventListener("click", async () => {
+    if (!myRoomId) {
+      setStatus("Join a room first.");
+      return;
+    }
     const ok = confirm("Generate a new puzzle for everyone? This will reset the current game.");
     if (!ok) return;
     setStatus("Generating new puzzle...");
     try {
-      const body = { roomId: sdk && sdk.instanceId };
+      const body = { roomId: myRoomId };
       const resp = await fetch("/api/new-puzzle", { method: "POST", headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (resp.ok) {
         const data = await resp.json().catch(() => ({}));
@@ -429,8 +458,7 @@ if (restartBtn) {
           return;
         }
       }
-      // fallback: request via socket
-      socket.emit("request_new_puzzle", { roomId: sdk && sdk.instanceId });
+      socket.emit("request_new_puzzle", { roomId: myRoomId });
       setStatus("Requested new puzzle via socket");
     } catch (err) {
       console.error('[sudoku] restart failed', err);
