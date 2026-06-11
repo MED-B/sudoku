@@ -164,7 +164,7 @@ socket.on("show_solution", ({ solution }) => {
   renderOppBoard(solution);
   updateSidePanel();
   updateButtonStates();
-  showBanner("All players lost — solution revealed.");
+  showBanner("All players lost — solution revealed.", solution);
 });
 
 socket.on("player_left", ({ players, host }) => {
@@ -173,6 +173,10 @@ socket.on("player_left", ({ players, host }) => {
   updateOpponent(players);
   updateSidePanel();
   updateButtonStates();
+});
+
+socket.on("left_room", () => {
+  handleLeftRoom();
 });
 
 socket.on("host_transferred", ({ host }) => {
@@ -357,6 +361,30 @@ function showLobby() {
 
 function hideLobby() {
   document.getElementById("lobby").classList.add("hidden");
+}
+
+function hideGame() {
+  document.getElementById("game").classList.add("hidden");
+}
+
+function leaveRoom() {
+  if (!myRoomId) return;
+  socket.emit("leave_room");
+  handleLeftRoom();
+}
+
+function handleLeftRoom() {
+  myRoomId = null;
+  allPlayers = {};
+  currentHost = null;
+  puzzle = [];
+  currentSolution = null;
+  myBoard = [];
+  updateButtonStates();
+  hideGame();
+  showLobby();
+  document.getElementById("winner-banner").classList.add("hidden");
+  setStatus("Left the room. Choose another room or create one.");
 }
 
 function joinRoom(roomId) {
@@ -633,20 +661,41 @@ function puzzlesEqual(a, b) {
 // ── UI helpers ────────────────────────────────────────────────
 function showGame()      { document.getElementById("game").classList.remove("hidden"); }
 function setStatus(msg)  { const el = document.getElementById("status"); if (el) el.textContent = msg; }
-function showBanner(msg) {
+function showBanner(msg, solution) {
+  const isHost = currentHost === mySocketId;
   const b = document.getElementById("winner-banner");
+  const solutionHtml = Array.isArray(solution)
+    ? `
+      <div class="solution-preview">
+        <div class="solution-title">Solution Preview</div>
+        <div class="banner-board">
+          ${solution.map(row => `
+            <div class="banner-row">
+              ${row.map(cell => `<div class="banner-cell">${cell || ""}</div>`).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>`
+    : "";
+
   b.innerHTML = `
     <div class="content">
       <div class="msg">${msg}</div>
-      <div style="display:flex;gap:12px;align-items:center;">
+      ${solutionHtml}
+      <div id="controls">
         <button id="share-btn" title="Share result">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.03-.47-.09-.7l7.02-4.11c.54.5 1.25.82 2.07.82 1.66 0 3-1.34 3-3S19.66 2 18 2s-3 1.34-3 3c0 .24.04.47.09.7L8.07 9.81C7.53 9.31 6.82 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.82 0 1.53-.31 2.07-.81l7.12 4.17c-.05.2-.09.41-.09.62 0 1.66 1.34 3 3 3s3-1.34 3-3-1.34-2.92-3-2.92z"></path></svg>
           Share
         </button>
+        <button id="restart-banner-btn" class="${isHost ? "" : "hidden"}" title="Restart the game for the room">Restart Game</button>
+        <button id="leave-banner-btn" title="Leave this room">Leave Room</button>
       </div>
     </div>`;
   b.classList.remove("hidden");
   const shareBtn = document.getElementById("share-btn");
+  const restartBannerBtn = document.getElementById("restart-banner-btn");
+  const leaveBannerBtn = document.getElementById("leave-banner-btn");
+
   if (shareBtn) {
     shareBtn.addEventListener("click", async () => {
       try {
@@ -655,24 +704,40 @@ function showBanner(msg) {
         if (navigator.canShare && navigator.canShare({ files: filesArray })) {
           await navigator.share({ files: filesArray, title: 'Sudoku result', text: msg });
         } else if (navigator.share) {
-          // fallback: share URL not supported for files in some environments
           const url = URL.createObjectURL(blob);
           await navigator.share({ title: 'Sudoku result', text: msg + '\n', url });
           URL.revokeObjectURL(url);
         } else {
-          // download fallback
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `sudoku-${Date.now()}.png`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
+          await navigator.clipboard.writeText(msg);
+          setStatus('Result copied to clipboard.');
         }
       } catch (err) {
         console.error('Share failed', err);
+        setStatus('Unable to share result.');
       }
+    });
+  }
+
+  if (restartBannerBtn) {
+    restartBannerBtn.addEventListener("click", async () => {
+      const isHost = currentHost === mySocketId;
+      if (!isHost) return;
+      const ok = await showConfirmDialog("Restart the game for everyone in this room? This will reset progress and generate a new puzzle.");
+      if (!ok) return;
+      restartBannerBtn.disabled = true;
+      restartBannerBtn.textContent = "Restarting...";
+      socket.emit("request_new_puzzle", { roomId: myRoomId });
+      setStatus("Restarting game...");
+      setTimeout(() => {
+        restartBannerBtn.disabled = false;
+        restartBannerBtn.textContent = "Restart Game";
+      }, 2000);
+    });
+  }
+
+  if (leaveBannerBtn) {
+    leaveBannerBtn.addEventListener("click", () => {
+      leaveRoom();
     });
   }
 }
