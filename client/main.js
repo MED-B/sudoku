@@ -100,11 +100,22 @@ async function main() {
 
   setStatus("Choose a room or create one.");
   socket.emit("list_rooms");
-
-  setTimeout(() => {
-    mySocketId = socket.id;
-  }, 100);
 }
+
+socket.on("connect", () => {
+  mySocketId = socket.id;
+  console.log("[sudoku] socket connected", mySocketId);
+  updateButtonStates();
+});
+
+socket.on("disconnect", (reason) => {
+  console.warn("[sudoku] socket disconnected", reason);
+  setStatus("Disconnected from the server. Reconnect to continue.");
+});
+
+socket.on("connect_error", (err) => {
+  console.error("[sudoku] socket connect_error", err);
+});
 
 main().catch(err => {
   console.error(err);
