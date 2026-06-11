@@ -98,6 +98,18 @@ function generateRandomPuzzle() {
 // Create a new puzzle (POST). Optional body: { roomId }
 app.post("/api/new-puzzle", (req, res) => {
   const { roomId } = req.body || {};
+  console.log("[sudoku] POST /api/new-puzzle received. roomId:", roomId);
+  
+  if (!roomId) {
+    console.error("[sudoku] /api/new-puzzle: no roomId provided");
+    return res.status(400).json({ error: "roomId required" });
+  }
+  
+  if (!rooms[roomId]) {
+    console.error("[sudoku] /api/new-puzzle: room not found", roomId);
+    return res.status(404).json({ error: "Room not found" });
+  }
+  
   let newP;
   let tries = 0;
   do {
@@ -106,15 +118,14 @@ app.post("/api/new-puzzle", (req, res) => {
     if (tries > 10) break;
   } while (roomId && rooms[roomId] && JSON.stringify(rooms[roomId].puzzle) === JSON.stringify(newP.puzzle));
 
-  if (roomId && rooms[roomId]) {
-    rooms[roomId].puzzle = newP.puzzle;
-    rooms[roomId].solution = newP.solution;
-    for (const pid of Object.keys(rooms[roomId].players)) {
-      rooms[roomId].players[pid].board = newP.puzzle.map(r => [...r]);
-      rooms[roomId].players[pid].finished = false;
-    }
-    io.to(roomId).emit("game_state", { puzzle: newP.puzzle, solution: newP.solution, players: sanitizePlayers(rooms[roomId].players), host: rooms[roomId].host });
+  rooms[roomId].puzzle = newP.puzzle;
+  rooms[roomId].solution = newP.solution;
+  for (const pid of Object.keys(rooms[roomId].players)) {
+    rooms[roomId].players[pid].board = newP.puzzle.map(r => [...r]);
+    rooms[roomId].players[pid].finished = false;
   }
+  console.log("[sudoku] /api/new-puzzle: broadcasting new puzzle to room", roomId);
+  io.to(roomId).emit("game_state", { puzzle: newP.puzzle, solution: newP.solution, players: sanitizePlayers(rooms[roomId].players), host: rooms[roomId].host });
 
   res.json({ puzzle: newP.puzzle, solution: newP.solution });
 });
