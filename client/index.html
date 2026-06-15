@@ -12,8 +12,10 @@
   <header class="top-nav">
     <div class="brand">🧩 Sudoku Battle</div>
     <div class="nav-actions">
-      <button id="restart-btn" class="nav-button hidden">Restart Game</button>
-      <button id="show-solution-btn" class="nav-button hidden">Show Solution</button>
+      <button id="theme-toggle" class="nav-button">Theme</button>
+      <button id="leave-btn" class="nav-button hidden">Leave Room</button>
+      <button id="restart-btn" class="nav-button hidden">Restart</button>
+      <button id="show-solution-btn" class="nav-button hidden">Reveal</button>
     </div>
   </header>
 
@@ -30,12 +32,18 @@
     <div class="game-container">
       <div class="arena">
         <div class="player-section">
-          <h2 id="my-name">You</h2>
+          <div class="player-header">
+            <h2 id="my-name">You</h2>
+            <span id="room-badge" class="status-badge hidden"></span>
+          </div>
           <div id="my-board" class="board"></div>
         </div>
         <div class="divider">VS</div>
         <div class="player-section">
-          <h2 id="opp-name">Solo</h2>
+          <div class="player-header">
+            <h2 id="opp-name">Solo</h2>
+            <span class="status-badge">Opponent</span>
+          </div>
           <div id="opp-board" class="board"></div>
         </div>
       </div>

@@ -13,9 +13,14 @@ let currentHost = null;
 let allPlayers = {};
 let mySocketId = null;
 let myRoomId = null;
+let currentTheme = localStorage.getItem("sudoku-theme") || "dark";
 
 function isDiscordEmbed() {
   return new URLSearchParams(window.location.search).has("frame_id");
+}
+
+function getRoomFromQuery() {
+  return new URLSearchParams(window.location.search).get("room");
 }
 
 async function main() {
@@ -28,6 +33,7 @@ async function main() {
   }
 
   setStatus("Fetching config...");
+  applyTheme(currentTheme);
   const configResp = await fetch("/api/config");
   const configData = await configResp.json().catch(() => ({}));
   if (!configResp.ok) {
@@ -98,8 +104,13 @@ async function main() {
   myUsername = user.username;
   document.getElementById("my-name").textContent = user.username;
 
-  setStatus("Choose a room or create one.");
-  socket.emit("list_rooms");
+  const roomFromQuery = getRoomFromQuery();
+  if (roomFromQuery) {
+    joinRoom(roomFromQuery);
+  } else {
+    setStatus("Choose a room or create one.");
+    socket.emit("list_rooms");
+  }
 }
 
 socket.on("connect", () => {
@@ -126,8 +137,13 @@ main().catch(err => {
 socket.on("game_state", ({ puzzle: p, solution, players, host }) => {
   puzzle  = p;
   currentSolution = solution || currentSolution;
-  myBoard = p.map(r => [...r]);
   allPlayers = players;
+  const myPlayer = allPlayers[mySocketId];
+  if (myPlayer && Array.isArray(myPlayer.board)) {
+    myBoard = myPlayer.board.map(row => [...row]);
+  } else {
+    myBoard = p.map(r => [...r]);
+  }
   // Initialize filled cell count for all players
   for (const [socketId, player] of Object.entries(allPlayers)) {
     if (!player.filled) {
@@ -206,11 +222,8 @@ socket.on("joined_room", ({ roomId }) => {
   myRoomId = roomId;
   hideLobby();
   setStatus(`Joined room ${roomId}`);
+  updateRoomBadge();
   updateButtonStates();
-});
-
-socket.on("rooms_list", (rooms) => {
-  updateRoomsList(rooms);
 });
 
 // ── My board ──────────────────────────────────────────────────
@@ -219,17 +232,19 @@ function renderMyBoard() {
   board.innerHTML = "";
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
-      const val   = puzzle[r][c];
+      const val   = myBoard[r][c];
       const input = document.createElement("input");
       input.type        = "text";
       input.maxLength   = 1;
       input.className   = "cell";
       input.dataset.row = r;
       input.dataset.col = c;
-      if (val !== 0) {
-        input.value         = val;
+      if (puzzle[r][c] !== 0) {
+        input.value         = puzzle[r][c];
         input.dataset.given = "true";
         input.readOnly      = true;
+      } else if (val !== 0) {
+        input.value = val;
       }
       input.addEventListener("input", onCellInput);
       board.appendChild(input);
@@ -276,8 +291,8 @@ function validateCell(r, c) {
   const val = myBoard[r][c];
   if (!val) return;
   // If server provided a solution object, prefer exact check
-  if (Array.isArray(puzzle) && Array.isArray(puzzle.solution) && puzzle.solution[r] && typeof puzzle.solution[r][c] !== 'undefined') {
-    if (val === puzzle.solution[r][c]) {
+  if (Array.isArray(currentSolution) && currentSolution[r] && typeof currentSolution[r][c] !== 'undefined') {
+    if (val === currentSolution[r][c]) {
       input.classList.add('correct');
     } else {
       input.classList.add('wrong');
@@ -524,7 +539,14 @@ function updateButtonStates() {
       showSolutionBtn.classList.add("hidden");
     }
   }
-}
+  if (leaveBtn) {
+    if (myRoomId) {
+      leaveBtn.classList.remove("hidden");
+      leaveBtn.title = "Leave your current room";
+    } else {
+      leaveBtn.classList.add("hidden");
+    }
+  }}
 
 let confirmResolver = null;
 function showConfirmDialog(message) {
@@ -560,12 +582,20 @@ function showConfirmDialog(message) {
 
 const createRoomBtn = document.getElementById("create-room");
 const newRoomInput = document.getElementById("new-room-id");
+const themeToggleBtn = document.getElementById("theme-toggle");
+const leaveBtn = document.getElementById("leave-btn");
 if (createRoomBtn) {
   createRoomBtn.addEventListener("click", () => {
     const requestedRoom = newRoomInput.value.trim();
     const roomId = requestedRoom || `room-${Math.random().toString(36).slice(2, 7)}`;
     joinRoom(roomId);
   });
+}
+if (themeToggleBtn) {
+  themeToggleBtn.addEventListener("click", () => toggleTheme());
+}
+if (leaveBtn) {
+  leaveBtn.addEventListener("click", () => leaveRoom());
 }
 
 const restartBtn = document.getElementById("restart-btn");
@@ -661,6 +691,33 @@ function puzzlesEqual(a, b) {
 // ── UI helpers ────────────────────────────────────────────────
 function showGame()      { document.getElementById("game").classList.remove("hidden"); }
 function setStatus(msg)  { const el = document.getElementById("status"); if (el) el.textContent = msg; }
+function updateRoomBadge() {
+  const badge = document.getElementById("room-badge");
+  if (!badge) return;
+  if (myRoomId) {
+    badge.textContent = `Room: ${myRoomId}`;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+function applyTheme(theme) {
+  currentTheme = theme;
+  if (theme === "light") {
+    document.body.classList.add("light-theme");
+  } else {
+    document.body.classList.remove("light-theme");
+  }
+  localStorage.setItem("sudoku-theme", theme);
+  const toggle = document.getElementById("theme-toggle");
+  if (toggle) toggle.textContent = theme === "light" ? "Dark Mode" : "Light Mode";
+}
+
+function toggleTheme() {
+  applyTheme(currentTheme === "light" ? "dark" : "light");
+}
+
 function showBanner(msg, solution) {
   const isHost = currentHost === mySocketId;
   const b = document.getElementById("winner-banner");
@@ -699,21 +756,25 @@ function showBanner(msg, solution) {
   if (shareBtn) {
     shareBtn.addEventListener("click", async () => {
       try {
-        const blob = await generateShareImage(msg.replace(/[^a-zA-Z0-9 _!]/g, ""));
-        const filesArray = [new File([blob], `sudoku-${Date.now()}.png`, { type: blob.type })];
-        if (navigator.canShare && navigator.canShare({ files: filesArray })) {
-          await navigator.share({ files: filesArray, title: 'Sudoku result', text: msg });
-        } else if (navigator.share) {
-          const url = URL.createObjectURL(blob);
-          await navigator.share({ title: 'Sudoku result', text: msg + '\n', url });
-          URL.revokeObjectURL(url);
+        const roomLink = myRoomId
+          ? `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(myRoomId)}`
+          : window.location.href;
+        const responseText = `${msg}\n${roomLink}`;
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(responseText);
+          setStatus('Result copied to clipboard. Paste into chat or notes.');
         } else {
-          await navigator.clipboard.writeText(msg);
+          const textArea = document.createElement('textarea');
+          textArea.value = responseText;
+          document.body.appendChild(textArea);
+          textArea.select();
+          document.execCommand('copy');
+          document.body.removeChild(textArea);
           setStatus('Result copied to clipboard.');
         }
       } catch (err) {
         console.error('Share failed', err);
-        setStatus('Unable to share result.');
+        setStatus('Unable to copy result.');
       }
     });
   }
